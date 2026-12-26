@@ -1,0 +1,29 @@
+spring:
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:apihub}
+    username: ${POSTGRES_USER:apihub}
+    password: ${POSTGRES_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      timeout: 2s
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+management:
+  endpoints:
+    web:
+      base-path: /api
+      path-mapping:
+        health: v1/health
+      exposure:
+        include: health
+app:
+  jwt-secret: ${JWT_SECRET}
+  origin: ${APP_ORIGIN:http://localhost:5173}
+  cookie-secure: ${COOKIE_SECURE:false}
