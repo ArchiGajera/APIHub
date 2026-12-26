@@ -1,0 +1,5 @@
+CREATE TABLE roles (
+    id   SMALLINT PRIMARY KEY,
+    name VARCHAR(20) NOT NULL UNIQUE
+);
+INSERT INTO roles (id, name) VALUES (1, 'ADMIN'), (2, 'PROVIDER'), (3, 'CONSUMER');
