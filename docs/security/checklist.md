@@ -10,6 +10,7 @@
 | BCrypt, JWT, refresh rotation and reuse revocation | Written |
 | Role, organization and ownership checks | Written |
 | Gateway header allowlist, sandboxed responses, correlation ID | Written |
-| Safe error responses | Written, partial: only API and validation errors are formatted |
+| Safe error responses | Written (API, validation, malformed, method, 404, 403, and generic 500 fallback formatted without stack traces) |
 | CORS | Not configured; the frontend uses a same-origin proxy |
-| Login rate limiting, audit log, encrypted upstream credentials | Not built |
+| Login rate limiting | Implemented (per-account+IP and per-IP hashed Redis keys, fail closed; unit-tested policy, Spring wiring uncompiled) |
+| Audit log, encrypted upstream credentials | Audit log written; encrypted upstream credentials not built |
