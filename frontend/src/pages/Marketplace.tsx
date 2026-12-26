@@ -47,7 +47,7 @@ export function ApiDetail() {
     <p className="my-4 whitespace-pre-line">{item.description}</p>
     <Plans apiId={item.id} />
     <h2 className="mt-8 text-xl font-semibold">Endpoints</h2>
-    <p className="text-sm text-slate-600">Gateway calls aren’t available yet.</p>
+    <p className="text-sm text-slate-600">Call these endpoints with your <code>X-API-Key</code> header or test them from your dashboard API explorer.</p>
     <ul>{endpoints.map(e => <li key={e.version + e.method + e.path} className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
       <code className="break-all"><strong>{e.method}</strong> /gateway/{slug}/{e.version}{e.path}</code>{e.description && <p>{e.description}</p>}</li>)}</ul>
   </main>
