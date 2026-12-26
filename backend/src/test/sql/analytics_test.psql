@@ -1,0 +1,42 @@
+-- :file is the query; run by inlining src/main/resources/sql/analytics.sql at each "\i :file" line.
+BEGIN;
+INSERT INTO users (id, name, email, password_hash) VALUES
+ ('00000000-0000-0000-0000-000000000001','p','an-p@x.io','x'), ('00000000-0000-0000-0000-000000000002','c','an-c@x.io','x'),
+ ('00000000-0000-0000-0000-000000000003','o','an-o@x.io','x');
+INSERT INTO organizations (id, name) VALUES ('10000000-0000-0000-0000-000000000001','P'), ('10000000-0000-0000-0000-000000000002','C');
+INSERT INTO organization_members VALUES ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','OWNER'),
+ ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','OWNER');
+INSERT INTO apis (id, organization_id, category_id, slug, name, description) VALUES ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',1,'an-api','A','d');
+INSERT INTO subscription_plans (id, api_id, name, price_cents, monthly_quota, rate_per_minute) VALUES ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Pro',500,100,5);
+INSERT INTO subscriptions (id, organization_id, api_id, plan_id) VALUES ('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001');
+INSERT INTO api_keys (id, subscription_id, user_id, key_hash, prefix) VALUES ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',repeat('a',64),'ah');
+INSERT INTO usage_counters VALUES ('40000000-0000-0000-0000-000000000001', now(), 2);
+INSERT INTO api_usage_logs (subscription_id, api_id, api_key_id, method, path, status, latency_ms, correlation_id, created_at)
+ SELECT '40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','GET','/w',s,l,gen_random_uuid(),now() - d
+ FROM (VALUES (200,10,interval '0'), (429,30,interval '0'), (200,99,interval '40 days')) v(s,l,d);
+-- usage_counters period_start must equal the subscription start
+UPDATE usage_counters SET period_start = (SELECT starts_at FROM subscriptions WHERE id = subscription_id);
+\set days 30
+\set scope '''consumer'''
+\set user '''00000000-0000-0000-0000-000000000002'''
+\i :file
+\gset c_
+\set scope '''provider'''
+\set user '''00000000-0000-0000-0000-000000000001'''
+\i :file
+\gset p_
+\set user '''00000000-0000-0000-0000-000000000003'''
+\i :file
+\gset other_
+\set scope '''admin'''
+\i :file
+\gset admin_
+SELECT CASE WHEN (:'admin_json_build_object'::json->'platform'->>'users')::int >= 3
+  THEN 'PASS admin platform counts' ELSE 'FAIL admin counts' END;
+SELECT CASE WHEN (c->>'total')::int = 2 AND (c->>'failed')::int = 1 AND (c->>'avgMs')::int = 20 AND (c->'quotas'->0->>'used')::int = 2
+  AND (p->>'total')::int = 2 AND (p->>'monthlyCents')::int = 500 AND json_array_length(p->'quotas') = 0
+  AND (p->>'subscribers')::int = 1 AND p->'plans'->0->>'plan' = 'Pro' AND p->>'platform' IS NULL AND (o->>'subscribers')::int = 0
+  AND (o->>'total')::int = 0 AND (o->>'subscriptions')::int = 0
+  THEN 'PASS analytics totals, date range, isolation' ELSE 'FAIL analytics' END
+FROM (SELECT :'c_json_build_object'::json c, :'p_json_build_object'::json p, :'other_json_build_object'::json o) r;
+ROLLBACK;

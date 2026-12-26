@@ -1,0 +1,96 @@
+-- :file is the query; run by inlining src/main/resources/sql/analytics.sql at each "\i :file" line.
+BEGIN;
+INSERT INTO users (id, name, email, password_hash) VALUES
+ ('00000000-0000-0000-0000-000000000001','p','an-p@x.io','x'), ('00000000-0000-0000-0000-000000000002','c','an-c@x.io','x'),
+ ('00000000-0000-0000-0000-000000000003','o','an-o@x.io','x');
+INSERT INTO organizations (id, name) VALUES ('10000000-0000-0000-0000-000000000001','P'), ('10000000-0000-0000-0000-000000000002','C');
+INSERT INTO organization_members VALUES ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','OWNER'),
+ ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','OWNER');
+INSERT INTO apis (id, organization_id, category_id, slug, name, description) VALUES ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',1,'an-api','A','d');
+INSERT INTO subscription_plans (id, api_id, name, price_cents, monthly_quota, rate_per_minute) VALUES ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Pro',500,100,5);
+INSERT INTO subscriptions (id, organization_id, api_id, plan_id) VALUES ('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001');
+INSERT INTO api_keys (id, subscription_id, user_id, key_hash, prefix) VALUES ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',repeat('a',64),'ah');
+INSERT INTO usage_counters VALUES ('40000000-0000-0000-0000-000000000001', now(), 2);
+INSERT INTO api_usage_logs (subscription_id, api_id, api_key_id, method, path, status, latency_ms, correlation_id, created_at)
+ SELECT '40000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','GET','/w',s,l,gen_random_uuid(),now() - d
+ FROM (VALUES (200,10,interval '0'), (429,30,interval '0'), (200,99,interval '40 days')) v(s,l,d);
+-- usage_counters period_start must equal the subscription start
+UPDATE usage_counters SET period_start = (SELECT starts_at FROM subscriptions WHERE id = subscription_id);
+\set days 30
+\set page 0
+\set scope '''consumer'''
+\set user '''00000000-0000-0000-0000-000000000002'''
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT l.id, l.created_at AS at, a.name AS api, l.method, l.path, l.status, l.latency_ms AS "ms", count(*) OVER () AS total
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid)))
+ORDER BY l.id DESC
+LIMIT 20 OFFSET :page * 20
+) x
+\gset c_
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT a.name AS api, count(*) AS requests, round(avg(l.latency_ms)) AS "avgMs",
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY l.latency_ms)) AS "p95Ms",
+       count(*) FILTER (WHERE l.status >= 500) AS "serverErrors"
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))) AND l.created_at >= now() - make_interval(days => :days)
+GROUP BY a.id, a.name
+ORDER BY requests DESC
+) x
+\gset cperf_
+\set scope '''provider'''
+\set user '''00000000-0000-0000-0000-000000000001'''
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT l.id, l.created_at AS at, a.name AS api, l.method, l.path, l.status, l.latency_ms AS "ms", count(*) OVER () AS total
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid)))
+ORDER BY l.id DESC
+LIMIT 20 OFFSET :page * 20
+) x
+\gset p_
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT a.name AS api, count(*) AS requests, round(avg(l.latency_ms)) AS "avgMs",
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY l.latency_ms)) AS "p95Ms",
+       count(*) FILTER (WHERE l.status >= 500) AS "serverErrors"
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))) AND l.created_at >= now() - make_interval(days => :days)
+GROUP BY a.id, a.name
+ORDER BY requests DESC
+) x
+\gset pperf_
+\set scope '''consumer'''
+\set user '''00000000-0000-0000-0000-000000000003'''
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT l.id, l.created_at AS at, a.name AS api, l.method, l.path, l.status, l.latency_ms AS "ms", count(*) OVER () AS total
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid)))
+ORDER BY l.id DESC
+LIMIT 20 OFFSET :page * 20
+) x
+\gset o_
+SELECT coalesce(json_agg(x), '[]') FROM (
+SELECT a.name AS api, count(*) AS requests, round(avg(l.latency_ms)) AS "avgMs",
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY l.latency_ms)) AS "p95Ms",
+       count(*) FILTER (WHERE l.status >= 500) AS "serverErrors"
+FROM api_usage_logs l JOIN subscriptions s ON s.id = l.subscription_id JOIN apis a ON a.id = l.api_id
+WHERE (:scope = 'admin'
+   OR (:scope = 'consumer' AND s.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))
+   OR (:scope = 'provider' AND a.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = :user::uuid))) AND l.created_at >= now() - make_interval(days => :days)
+GROUP BY a.id, a.name
+ORDER BY requests DESC
+) x
+\gset operf_
+SELECT CASE WHEN json_array_length(:'c_coalesce') = 3 AND json_array_length(:'p_coalesce') = 3 AND json_array_length(:'o_coalesce') = 0
+  AND (:'cperf_coalesce'::json->0->>'requests')::int = 2 AND (:'cperf_coalesce'::json->0->>'p95Ms')::int = 29 AND json_array_length(:'operf_coalesce') = 0
+  THEN 'PASS history and performance isolation' ELSE 'FAIL history or performance' END;
+ROLLBACK;
