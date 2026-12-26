@@ -1,0 +1,18 @@
+BEGIN;
+INSERT INTO users (id,name,email,password_hash) VALUES ('90000000-0000-0000-0000-000000000001','n','n@x.io','x'), ('90000000-0000-0000-0000-000000000002','m','m@x.io','x');
+INSERT INTO organizations (id,name) VALUES ('91000000-0000-0000-0000-000000000001','prov'), ('91000000-0000-0000-0000-000000000002','cons');
+INSERT INTO organization_members VALUES ('91000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001','OWNER'), ('91000000-0000-0000-0000-000000000002','90000000-0000-0000-0000-000000000002','OWNER');
+INSERT INTO apis (id,organization_id,category_id,slug,name,description,status) VALUES ('92000000-0000-0000-0000-000000000001','91000000-0000-0000-0000-000000000001',1,'ntf','Ntf','d','PENDING');
+UPDATE apis SET status = 'PUBLISHED' WHERE slug = 'ntf';
+INSERT INTO subscription_plans (id,api_id,name,price_cents,monthly_quota,rate_per_minute) VALUES ('93000000-0000-0000-0000-000000000001','92000000-0000-0000-0000-000000000001','P',700,5,5);
+INSERT INTO subscriptions (id,organization_id,api_id,plan_id) VALUES ('94000000-0000-0000-0000-000000000001','91000000-0000-0000-0000-000000000002','92000000-0000-0000-0000-000000000001','93000000-0000-0000-0000-000000000001');
+INSERT INTO api_keys (subscription_id,user_id,key_hash,prefix) VALUES ('94000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000002',repeat('b',64),'ah_x');
+UPDATE api_keys SET revoked_at = now() WHERE prefix = 'ah_x';
+INSERT INTO usage_counters VALUES ('94000000-0000-0000-0000-000000000001', now(), 1);
+DO $$ BEGIN
+  FOR i IN 2..5 LOOP UPDATE usage_counters SET used = i WHERE subscription_id = '94000000-0000-0000-0000-000000000001'; END LOOP;
+  ASSERT (SELECT count(*) FROM notifications WHERE user_id = '90000000-0000-0000-0000-000000000001') = 2, 'provider: approval and subscriber';
+  ASSERT (SELECT count(*) FROM notifications WHERE user_id = '90000000-0000-0000-0000-000000000002') = 5, 'consumer: subscribe, key, revoke, 80%, 100%';
+  ASSERT (SELECT amount_cents FROM invoices WHERE subscription_id = '94000000-0000-0000-0000-000000000001') = 700, 'invoice';
+END $$;
+ROLLBACK;
