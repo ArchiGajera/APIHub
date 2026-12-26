@@ -30,7 +30,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/v1/health", "/api/v1/marketplace/**", "/gateway/**", "/api/v1/auth/register", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
-                .requestMatchers("/api/v1/auth/me", "/api/v1/organizations/**").authenticated()
+                .requestMatchers("/api/v1/auth/me", "/api/v1/auth/password", "/api/v1/organizations/**").authenticated()
                 .requestMatchers("/api/v1/apis/*/subscribe", "/api/v1/subscriptions/**", "/api/v1/api-keys/**").hasRole("CONSUMER")
                 .requestMatchers("/api/v1/apis/**").hasRole("PROVIDER")
                 .requestMatchers("/api/v1/analytics/consumer").hasRole("CONSUMER")

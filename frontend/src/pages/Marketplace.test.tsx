@@ -18,7 +18,7 @@ test('search is sent to the server', async () => {
 })
 
 test('API detail points callers to X-API-Key and explorer', async () => {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => url.includes('/plans') ? [] : {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => url.includes('/plans') || url.includes('/documentation') ? [] : {
     api: { id: '1', name: 'Weather', description: 'Forecast data', category: 'Weather', provider: 'Acme' },
     slug: 'weather',
     endpoints: [{ version: 'v1', method: 'GET', path: '/weather/current', description: 'Current reading' }],

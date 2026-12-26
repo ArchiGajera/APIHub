@@ -4,6 +4,7 @@ import com.apihub.auth.SecureTokens;
 import com.apihub.common.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.time.*;
 import java.util.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class AccessController {
     record NewPlan(@NotBlank @Size(max = 40) String name, @Min(0) int priceCents, @Min(1) int monthlyQuota, @Min(1) int ratePerMinute) {}
     record Subscribe(@NotNull UUID organizationId, @NotNull UUID planId) {}
-    record NewKey(@NotNull UUID subscriptionId) {}
+    record NewKey(@NotNull UUID subscriptionId, Instant expiresAt) {}
 
     private final JdbcClient jdbc;
     AccessController(JdbcClient jdbc) { this.jdbc = jdbc; }
@@ -76,20 +77,31 @@ public class AccessController {
 
     @PostMapping("/api-keys") @ResponseStatus(HttpStatus.CREATED)
     Map<String, String> createKey(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody NewKey body) {
+        if (body.expiresAt() != null) {
+            var now = Instant.now();
+            if (!body.expiresAt().isAfter(now))
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Expiry date must be in the future.");
+            if (body.expiresAt().isAfter(now.plus(Duration.ofDays(366))))
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Expiry date can be at most one year ahead.");
+        }
         var key = "ah_live_" + SecureTokens.generate();
         changed(jdbc.sql("""
-            INSERT INTO api_keys (subscription_id, user_id, key_hash, prefix)
-            SELECT s.id, m.user_id, ?, ? FROM subscriptions s
+            INSERT INTO api_keys (subscription_id, user_id, key_hash, prefix, expires_at)
+            SELECT s.id, m.user_id, ?, ?, ? FROM subscriptions s
             JOIN organization_members m ON m.organization_id = s.organization_id
             WHERE s.id = ? AND m.user_id = ? AND s.status = 'ACTIVE'""")
-            .params(SecureTokens.hash(key), key.substring(0, 12), body.subscriptionId(), user(jwt)).update());
+            .params(SecureTokens.hash(key), key.substring(0, 12),
+                body.expiresAt() == null ? null : java.sql.Timestamp.from(body.expiresAt()),
+                body.subscriptionId(), user(jwt)).update());
         return Map.of("key", key); // the only time it is returned
     }
 
     @GetMapping("/api-keys")
     List<Map<String, Object>> keys(@AuthenticationPrincipal Jwt jwt) {
         return jdbc.sql("""
-            SELECT k.id, k.prefix, a.name AS api, k.revoked_at IS NOT NULL AS revoked FROM api_keys k
+            SELECT k.id, k.prefix, a.name AS api, k.revoked_at IS NOT NULL AS revoked,
+                   k.expires_at AS "expiresAt", k.last_used_at AS "lastUsedAt"
+            FROM api_keys k
             JOIN subscriptions s ON s.id = k.subscription_id JOIN apis a ON a.id = s.api_id
             JOIN organization_members m ON m.organization_id = s.organization_id
             WHERE m.user_id = ? ORDER BY k.created_at DESC""").param(user(jwt)).query().listOfRows();

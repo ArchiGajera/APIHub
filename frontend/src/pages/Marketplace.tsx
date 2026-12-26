@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Plans from './Plans'
+import ApiDocs from './ApiDocs'
 import { api } from '../api'
 import { Button, ErrorState, Loading } from '../components/ui'
 
@@ -50,5 +51,6 @@ export function ApiDetail() {
     <p className="text-sm text-slate-600">Call these endpoints with your <code>X-API-Key</code> header or test them from your dashboard API explorer.</p>
     <ul>{endpoints.map(e => <li key={e.version + e.method + e.path} className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
       <code className="break-all"><strong>{e.method}</strong> /gateway/{slug}/{e.version}{e.path}</code>{e.description && <p>{e.description}</p>}</li>)}</ul>
+    <ApiDocs apiId={item.id} />
   </main>
 }

@@ -44,9 +44,9 @@ Phase 9 gaps: subscription monitoring, gateway error view beyond analytics, plat
 Phase 10: API explorer console built (gateway paths only, key masked, not stored); empty menu items Plans, Subscribers and admin Settings removed (plans live in My APIs, subscriber figures in Analytics). 28 frontend tests.
 Phase 10 pages written: features, pricing, help, read-only profile. Remaining: profile editing, platform settings, dark theme (optional), live check of every workflow.
 Full check 2026-12-26: fixed cached data surviving a new login (no dedicated test); added admin subscription monitoring (page loads checked, Java not compiled). All runnable checks pass. Maven Central still unreachable.
-Unbuilt requirements: profile editing, platform settings, API tags, reviews/ratings, featured APIs, key expiry input, expiry reminders/renewal invoices, upstream credentials, seed data, backend integration tests, request/response schema viewer, pricing filter, popularity sort.
+Unbuilt requirements: platform settings, API tags, reviews/ratings, featured APIs, expiry reminders/renewal invoices, upstream credentials, seed data, backend integration tests, pricing filter, popularity sort.
 ## Session checkpoint (2026-12-26)
-- Current phase: Phases 1–10 largely written; security hardening checkpoint completed.
+- Current phase: Phases 1–10 largely written; security hardening, profile editing, API key expiry, and OpenAPI documentation viewer completed.
 - Environment here: Java 26.0.1 (`javac`), Node v24.18.0, npm 11.16.0, Python 3.14.6, PostgreSQL 18 `psql.exe` present (no service running); `mvn`, `docker`, and `redis-server` not available.
 - Completed in this checkpoint:
   - Added atomic Redis login rate-limiting script `backend/src/main/resources/redis/login_rate_limit.lua`, pure-Java `LoginRateLimiter.java` (hashed account+IP and IP keys, 5/account+IP and 20/IP per 300s, fail closed), and `LoginRateLimiterTest.java`.
@@ -54,12 +54,14 @@ Unbuilt requirements: profile editing, platform settings, API tags, reviews/rati
   - Hardened `ErrorHandler.java` to safely format malformed request, type-mismatch, missing-param, 405, 404, 403, and generic 500 errors without leaking stack traces.
   - Removed unused `UUID` import from `AnalyticsController.java`.
   - Updated stale `"Gateway calls aren't available yet."` copy on `frontend/src/pages/Marketplace.tsx` and added a test in `Marketplace.test.tsx`.
+  - Added profile editing (`PATCH /api/v1/auth/me`) and password change (`POST /api/v1/auth/password`, revoking all refresh tokens) in `AuthService.java`, `AuthController.java`, `SecurityConfig.java`, `frontend/src/session.ts`, `frontend/src/pages/Profile.tsx`, and `Info.test.tsx`.
+  - Added optional API key expiry input and `Expires` / `Last used` / `Expired` display in `AccessController.java`, `frontend/src/pages/Access.tsx`, and `Access.test.tsx`.
+  - Added public OpenAPI documentation read endpoint (`GET /api/v1/marketplace/apis/{id}/documentation`) in `MarketplaceController.java` and safe JSON/YAML documentation + schema viewer in `frontend/src/pages/ApiDocs.tsx` (wired into `Marketplace.tsx`, tested in `ApiDocs.test.tsx`, documented in `docs/api/contracts.md`).
   - Updated `docs/security/checklist.md`.
 - Tests run:
   - Pure Java compile + `LoginRateLimiter` & `SecureTokens` logic assertions: PASSED.
-  - Spring syntax check on `AuthController.java`, `ErrorHandler.java`, `AnalyticsController.java`: only missing Spring/Jakarta/SLF4J dependency errors (Maven unavailable).
-  - Frontend: `npm ci` + `npm test` (**15 files, 33/33 passed**) + `npm run build` (`tsc --noEmit && vite build`, **683ms**, passed).
+  - Spring syntax check on edited controllers/services: only missing Spring/Jakarta/SLF4J dependency errors (Maven unavailable).
+  - Frontend: `npm test` (**16 files, 37/37 passed**) + `npm run build` (`tsc --noEmit && vite build`, **622ms**, passed).
 - Not verified yet: Spring/Maven compilation, Redis Lua runtime check for `login_rate_limit.lua`, end-to-end Docker Compose + `scripts/e2e.py`.
-- No Git operations performed in this checkpoint.
 ## Next action
-Get a real Maven/Spring build (via GitHub Actions or installing Maven/Docker) and run `scripts/e2e.py`; verify `AuthController` + `ErrorHandler` + `login_rate_limit.lua` compile and pass. Then continue the remaining unbuilt list (profile editing, platform settings, documentation viewer, tags, reviews/ratings, etc.).
+Get a real Maven/Spring build (via GitHub Actions or installing Maven/Docker) and run `scripts/e2e.py`. Next unbuilt features: platform settings, API tags, reviews/ratings, pricing filter, popularity sort, featured APIs, and seed data.

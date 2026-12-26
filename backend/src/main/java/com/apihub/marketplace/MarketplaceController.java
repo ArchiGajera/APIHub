@@ -15,6 +15,7 @@ public class MarketplaceController {
     record Item(UUID id, String name, String description, String category, String provider) {}
     record Page(List<Item> items, int page, int size, long total) {}
     record Endpoint(String version, String method, String path, String description) {}
+    record Documentation(String version, String spec, String updatedAt) {}
     record Detail(Item api, String slug, List<Endpoint> endpoints) {}
 
     private final JdbcClient jdbc;
@@ -53,5 +54,18 @@ public class MarketplaceController {
                 JOIN api_endpoints e ON e.version_id = v.id WHERE v.api_id = ? ORDER BY v.version, e.path, e.method""")
             .param(id).query((rs, n) -> new Endpoint(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4))).list();
         return new Detail(found.api(), found.slug(), endpoints);
+    }
+
+    @GetMapping("/{id}/documentation")
+    List<Documentation> documentation(@PathVariable UUID id) {
+        var exists = jdbc.sql("""
+                SELECT 1 FROM apis WHERE id = ? AND status = 'PUBLISHED' AND deleted_at IS NULL""")
+            .param(id).query(Integer.class).optional();
+        if (exists.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "API not found.");
+        return jdbc.sql("""
+                SELECT v.version, d.spec, d.updated_at::text FROM api_versions v
+                JOIN api_documentation d ON d.version_id = v.id
+                WHERE v.api_id = ? ORDER BY v.version""")
+            .param(id).query((rs, n) -> new Documentation(rs.getString(1), rs.getString(2), rs.getString(3))).list();
     }
 }

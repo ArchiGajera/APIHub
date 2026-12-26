@@ -73,6 +73,30 @@ public class AuthService {
         return users.findById(id).map(this::view).orElseThrow(() -> unauthorized("Please log in again."));
     }
 
+    @Transactional
+    public UserView updateProfile(UUID id, String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 100)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a name up to 100 characters.");
+        var user = users.findById(id).filter(u -> "ACTIVE".equals(u.status))
+            .orElseThrow(() -> unauthorized("Please log in again."));
+        user.name = trimmed;
+        return view(users.saveAndFlush(user));
+    }
+
+    @Transactional
+    public void changePassword(UUID id, String currentPassword, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8 || newPassword.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use 8 to 72 characters for the new password.");
+        var user = users.findById(id).filter(u -> "ACTIVE".equals(u.status))
+            .orElseThrow(() -> unauthorized("Please log in again."));
+        if (!encoder.matches(currentPassword, user.passwordHash))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Current password is incorrect.");
+        user.passwordHash = encoder.encode(newPassword);
+        users.saveAndFlush(user);
+        tokens.revokeAll(id, Instant.now());
+    }
+
     public Optional<UUID> findIdByEmail(String email) { return users.findByEmailIgnoreCase(email).map(u -> u.id); }
 
     private Optional<RefreshToken> find(String raw) {

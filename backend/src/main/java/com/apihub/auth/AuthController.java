@@ -21,6 +21,8 @@ public class AuthController {
     record Register(@NotBlank @Size(max = 100) String name, @NotBlank @Email @Size(max = 254) String email,
                     @NotNull @Size(min = 8, max = 72) String password, @NotNull @Pattern(regexp = "CONSUMER|PROVIDER") String role) {}
     record Login(@NotBlank String email, @NotBlank String password) {}
+    record UpdateProfile(@NotBlank @Size(max = 100) String name) {}
+    record ChangePassword(@NotBlank String currentPassword, @NotNull @Size(min = 8, max = 72) String newPassword) {}
 
     private final AuthService auth;
     private final LoginRateLimiter limiter;
@@ -82,6 +84,16 @@ public class AuthController {
 
     @GetMapping("/me")
     AuthService.UserView me(@AuthenticationPrincipal Jwt jwt) { return auth.me(UUID.fromString(jwt.getSubject())); }
+
+    @PatchMapping("/me")
+    AuthService.UserView updateMe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UpdateProfile body) {
+        return auth.updateProfile(UUID.fromString(jwt.getSubject()), body.name());
+    }
+
+    @PostMapping("/password") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePassword body) {
+        auth.changePassword(UUID.fromString(jwt.getSubject()), body.currentPassword(), body.newPassword());
+    }
 
     private void checkOrigin(String from) {
         if (!origin.equals(from)) throw new ApiException(HttpStatus.FORBIDDEN, "Request origin not allowed.");

@@ -12,6 +12,10 @@ export function setSession(data: { accessToken: string; user: User } | null) {
   state = { loading: false, user: data?.user ?? null }
   listeners.forEach(l => l())
 }
+export function updateUser(user: User) {
+  state = { ...state, user }
+  listeners.forEach(l => l())
+}
 export const useSession = () => useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => state)
 export const authHeader = (): Record<string, string> => accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
 export const home = (role: User['role']) => `/${role.toLowerCase()}`
